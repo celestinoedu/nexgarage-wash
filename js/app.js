@@ -455,12 +455,12 @@ function periodosFinanceiros(datas) {
 // ============================================================ DASHBOARD
 async function viewDashboard() {
   const [ats, oportRaw, financeiro, funcs, presHoje, agenda] = await Promise.all([
-    db.atendimentos.list(500),
+    db.atendimentos.list(),
     db.views.ultimaLavagem(),
-    db.financeiro.list(1000),
+    db.financeiro.list(),
     db.funcionarios.list(),
     db.presenca.byData(today()),
-    db.agenda.list(500),
+    db.agenda.list(),
   ]);
   const hoje = today();
   const hojeAts = ats.filter((a) => String(a.data).slice(0, 10) === hoje);
@@ -687,7 +687,7 @@ function bindAtendEdits(list, root = document) {
 
 // ============================================================ ATENDIMENTOS
 async function viewAtendimentos() {
-  const list = await db.atendimentos.list(400);
+  const list = await db.atendimentos.list();
   $("#view").innerHTML = `
     <div class="toolbar">
       <input id="q" class="search" placeholder="Buscar por cliente, placa, OS…" />
@@ -791,7 +791,7 @@ function considerarPago(rows) {
 
 // ============================================================ AGENDA
 async function viewAgenda() {
-  const list = await db.agenda.list(500);
+  const list = await db.agenda.list();
   const render = (rows) => rows.length ? `<div class="table-wrap"><table>
     <thead><tr><th>Data / hora</th>${storeTh()}<th>Cliente</th><th>Carro</th><th>Serviço</th><th>Status</th><th></th></tr></thead>
     <tbody>${rows.map((a) => `<tr>
@@ -996,7 +996,7 @@ function formCarro(c, clienteId, onDone = route) {
 
 // ============================================================ PARCEIROS
 async function viewParceiros() {
-  const [list, ats] = await Promise.all([db.parceiros.list(), db.atendimentos.list(500)]);
+  const [list, ats] = await Promise.all([db.parceiros.list(), db.atendimentos.list()]);
   const byParceiro = {};
   ats.filter((a) => a.tipo === "PARCEIRO" && a.parceiro_id).forEach((a) => {
     const k = a.parceiro_id;
@@ -1316,7 +1316,7 @@ async function viewPresenca() {
   }
 
   async function renderHist() {
-    const all = await db.presenca.list(500);
+    const all = await db.presenca.list();
 
     // CONTAGEM (desde o reset) com desconto de domingo por semana com falta
     const naContagem = all.filter((p) => !reset || String(p.data).slice(0, 10) >= reset);
@@ -1424,8 +1424,8 @@ const formaKey = (f) => {
 
 async function viewFinanceiro() {
   const [list, ats, pctRows] = await Promise.all([
-    db.financeiro.all(),
-    db.atendimentos.all(),
+    db.financeiro.list(),
+    db.atendimentos.list(),
     db.config.byStores("empresa_pct"),
   ]);
   const storeIds = db.access.storeIds();

@@ -9,7 +9,7 @@ import { useStoreRows } from "@/hooks/useStoreRows";
 type Opportunity = { customer_id: string; name: string; whatsapp: string | null; last_visit: string; days_since_last_visit: number };
 
 export default function OpportunitiesPage() {
-  const { rows, loading, error } = useStoreRows<Opportunity>("customer_return_opportunities", { select: "customer_id,name,whatsapp,last_visit,days_since_last_visit", orderBy: "days_since_last_visit" });
+  const { rows, loading, error } = useStoreRows<Opportunity>("customer_return_opportunities", { select: "customer_id,name,whatsapp,last_visit,days_since_last_visit", orderBy: "days_since_last_visit", tieBreaker: "customer_id" });
   const [query, setQuery] = useState("");
   const leads = rows.filter((item) => item.days_since_last_visit >= 15 && item.name.toLowerCase().includes(query.toLowerCase()));
   return <AppShell title="Oportunidades"><StoreFilterBar /><div className="rounded-2xl border border-line bg-white shadow-soft"><div className="border-b border-line p-4 sm:p-5"><div className="flex items-start gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-amber-50 text-amber-700"><Target size={21} /></span><div><h2 className="text-lg font-extrabold">Clientes para reconquistar</h2><p className="text-sm text-slate-500">Clientes há 15 dias ou mais sem retornar.</p></div></div><label className="relative mt-4 block"><Search className="absolute left-3 top-3.5 text-slate-400" size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} className="focus-ring min-h-11 w-full rounded-xl border border-line pl-10 pr-4 text-sm" placeholder="Buscar cliente" /></label></div>

@@ -27,7 +27,7 @@ export async function renderNovoRegistro({ onSaved } = {}) {
     db.clientes.list(),
     db.parceiros.list(),
     db.servicos.list(),
-    db.atendimentos.list(500),
+    db.atendimentos.list(),
   ]);
   // A numeração de OS é por loja: na visão consolidada a lista traz todas as
   // lojas, então o próximo número sai só dos atendimentos da loja escolhida.

@@ -76,6 +76,7 @@ export default function DashboardPage() {
     {
       select: "customer_id,name,whatsapp,days_since_last_visit",
       orderBy: "days_since_last_visit",
+      tieBreaker: "customer_id",
     },
   );
   const todayKey = dateKey(new Date());

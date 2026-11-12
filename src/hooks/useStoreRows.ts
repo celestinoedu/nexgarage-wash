@@ -8,8 +8,29 @@ type StoreRowsOptions = {
   select?: string;
   orderBy?: string;
   ascending?: boolean;
-  allRows?: boolean;
+  /** Coluna única que desempata a paginação; views sem `id` informam a sua. */
+  tieBreaker?: string;
 };
+
+const PAGE_SIZE = 500;
+
+/**
+ * Lê todas as linhas em páginas. O PostgREST corta cada resposta (1000 linhas
+ * no Supabase), então uma leitura única escondia os registros mais antigos.
+ * O id desempata a ordenação para nenhuma linha pular ou repetir entre páginas.
+ */
+async function loadAllPages(
+  makeQuery: () => { range: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }> },
+) {
+  const rows: unknown[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await makeQuery().range(offset, offset + PAGE_SIZE - 1);
+    if (error) return { rows: [], error };
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) return { rows, error: null };
+  }
+}
 
 /** Toda linha lida pelas páginas carrega a loja de origem. */
 export type WithStore = { store_id: string };
@@ -32,7 +53,7 @@ export function useStoreRows<T>(table: string, options: StoreRowsOptions = {}) {
   const select = withStoreColumn(options.select ?? "*");
   const orderBy = options.orderBy ?? "created_at";
   const ascending = options.ascending ?? false;
-  const allRows = options.allRows ?? false;
+  const tieBreaker = options.tieBreaker ?? "id";
   const storeIdsKey = scopeStoreIds.join(",");
 
   useEffect(() => {
@@ -49,22 +70,15 @@ export function useStoreRows<T>(table: string, options: StoreRowsOptions = {}) {
       }
       setLoading(true);
       setError(null);
-      const pageSize = 500;
-      const data: unknown[] = [];
-      let queryError: { message: string } | null = null;
-      for (let offset = 0; ; offset += pageSize) {
-        let query = supabase
+      const client = supabase;
+      const { rows: data, error: queryError } = await loadAllPages(() =>
+        client
           .from(table)
           .select(select)
           .in("store_id", storeIds)
-          .order(orderBy, { ascending });
-        if (allRows) query = query.order("id", { ascending: true });
-        const result = await (allRows ? query.range(offset, offset + pageSize - 1) : query);
-        if (result.error) { queryError = result.error; break; }
-        const page = result.data ?? [];
-        data.push(...page);
-        if (!allRows || page.length < pageSize) break;
-      }
+          .order(orderBy, { ascending })
+          .order(tieBreaker, { ascending: true }),
+      );
       if (cancelled) return;
       if (queryError) {
         setRows([]);
@@ -76,7 +90,7 @@ export function useStoreRows<T>(table: string, options: StoreRowsOptions = {}) {
     return () => {
       cancelled = true;
     };
-  }, [allRows, ascending, orderBy, revision, select, storeIdsKey, table]);
+  }, [ascending, orderBy, revision, select, storeIdsKey, table, tieBreaker]);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
@@ -110,6 +124,7 @@ export function useAccountRows<T>(table: string, options: StoreRowsOptions = {})
   const select = options.select ?? "*";
   const orderBy = options.orderBy ?? "created_at";
   const ascending = options.ascending ?? false;
+  const tieBreaker = options.tieBreaker ?? "id";
   const accountId = currentStore?.account_id ?? stores[0]?.account_id ?? null;
 
   useEffect(() => {
@@ -132,23 +147,27 @@ export function useAccountRows<T>(table: string, options: StoreRowsOptions = {})
       }
       setLoading(true);
       setError(null);
-      const { data, error: queryError } = await supabase
-        .from(table)
-        .select(select)
-        .eq("account_id", accountId)
-        .order(orderBy, { ascending });
+      const client = supabase;
+      const { rows: data, error: queryError } = await loadAllPages(() =>
+        client
+          .from(table)
+          .select(select)
+          .eq("account_id", accountId)
+          .order(orderBy, { ascending })
+          .order(tieBreaker, { ascending: true }),
+      );
       if (cancelled) return;
       if (queryError) {
         setRows([]);
         setError(queryError.message);
-      } else setRows((data ?? []) as unknown as T[]);
+      } else setRows(data as unknown as T[]);
       setLoading(false);
     }
     void load();
     return () => {
       cancelled = true;
     };
-  }, [accountId, ascending, orderBy, revision, select, table]);
+  }, [accountId, ascending, orderBy, revision, select, table, tieBreaker]);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 

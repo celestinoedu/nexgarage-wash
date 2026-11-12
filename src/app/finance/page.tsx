@@ -36,9 +36,9 @@ export default function FinancePage() {
   const currentPeriod = useMemo(() => financialPeriod(today), [today]);
   const [dateFrom, setDateFrom] = useState(currentPeriod.start);
   const [dateTo, setDateTo] = useState(currentPeriod.end);
-  const legacy = useStoreRows<LegacyFinanceRow>("financeiro", { select: "id,store_id,tipo,valor,data,descricao,forma_pgto", orderBy: "data", allRows: true });
-  const modern = useStoreRows<ModernFinanceRow>("financial_transactions", { select: "id,store_id,kind,amount,due_date,paid_at,order_id,description,category,payment_method", orderBy: "due_date", allRows: true });
-  const attendances = useStoreRows<LegacyAttendanceRow>("atendimentos", { select: "id,store_id,status_pg,valor", orderBy: "created_at", allRows: true });
+  const legacy = useStoreRows<LegacyFinanceRow>("financeiro", { select: "id,store_id,tipo,valor,data,descricao,forma_pgto", orderBy: "data" });
+  const modern = useStoreRows<ModernFinanceRow>("financial_transactions", { select: "id,store_id,kind,amount,due_date,paid_at,order_id,description,category,payment_method", orderBy: "due_date" });
+  const attendances = useStoreRows<LegacyAttendanceRow>("atendimentos", { select: "id,store_id,status_pg,valor", orderBy: "created_at" });
   const loading = legacy.loading || modern.loading || attendances.loading;
   const error = legacy.error || modern.error || attendances.error;
   const ledger = useMemo(

@@ -24,9 +24,9 @@ const regra = (base) => base ? "Base antiga — Rennan 40% / Yuri 60%" : "Base n
 
 async function carregarDados() {
   const [atendimentos, clientes, carros, parceiros, funcionarios, servicos, financeiro, presenca, agenda, empresaPct] = await Promise.all([
-    db.atendimentos.list(5000), db.clientes.list(), db.carros.list(), db.parceiros.list(),
-    db.funcionarios.list(), db.servicos.list(), db.financeiro.list(5000), db.presenca.list(5000),
-    db.agenda.list(5000), db.config.get("empresa_pct", "0"),
+    db.atendimentos.list(), db.clientes.list(), db.carros.list(), db.parceiros.list(),
+    db.funcionarios.list(), db.servicos.list(), db.financeiro.list(), db.presenca.list(),
+    db.agenda.list(), db.config.get("empresa_pct", "0"),
   ]);
   return { atendimentos, clientes, carros, parceiros, funcionarios, servicos, financeiro, presenca, agenda, empresaPct: valor(empresaPct) };
 }

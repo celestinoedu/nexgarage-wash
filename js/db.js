@@ -250,7 +250,8 @@ export const business = {
 
 // ---- Clientes --------------------------------------------------------------
 export const clientes = {
-  list: (targetId = null) => supabase.rpc("list_legacy_customers", { p_store_ids: targetId ? [targetId] : storeIds() }).then(ok),
+  list: (targetId = null) => allPages(() => supabase.rpc("list_legacy_customers", { p_store_ids: targetId ? [targetId] : storeIds() })
+    .order("nome").order("id")),
   byId: (id) => supabase.from("clientes").select("*").eq("id", id).single().then(ok),
   create: (row) => supabase.from("clientes").insert(withStore(row)).select().single().then(ok),
   update: (id, row) => scoped(supabase.from("clientes").update(row).eq("id", id)).select().single().then(ok),
@@ -259,7 +260,7 @@ export const clientes = {
 
 // ---- Carros ----------------------------------------------------------------
 export const carros = {
-  list: () => catalogScope(supabase.from("carros").select("*, clientes(nome,telefone)")).order("placa").then(ok),
+  list: () => allPages(() => catalogScope(supabase.from("carros").select("*, clientes(nome,telefone)")).order("placa").order("id")),
   byCliente: (cid, targetId = null) => catalogScope(supabase.from("carros").select("*").eq("cliente_id", cid), targetId).then(ok),
   byPlaca: (placa, targetId = null) =>
     catalogScope(supabase
@@ -274,7 +275,7 @@ export const carros = {
 
 // ---- Parceiros -------------------------------------------------------------
 export const parceiros = {
-  list: (targetId = null) => catalogScope(supabase.from("parceiros").select("*"), targetId).order("nome").then(ok),
+  list: (targetId = null) => allPages(() => catalogScope(supabase.from("parceiros").select("*"), targetId).order("nome").order("id")),
   create: (row) => supabase.from("parceiros").insert(withStore({ show_all_stores: true, ...row })).select().single().then(ok),
   update: (id, row) => supabase.from("parceiros").update(row).eq("id", id).select().single().then(ok),
   remove: (id) => scoped(supabase.from("parceiros").delete().eq("id", id)).then(ok),
@@ -282,7 +283,7 @@ export const parceiros = {
 
 // ---- Funcionários ----------------------------------------------------------
 export const funcionarios = {
-  list: () => scoped(supabase.from("funcionarios").select("*")).order("nome").then(ok),
+  list: () => allPages(() => scoped(supabase.from("funcionarios").select("*")).order("nome").order("id")),
   create: (row) => supabase.from("funcionarios").insert(withStore(row)).select().single().then(ok),
   update: (id, row) => scoped(supabase.from("funcionarios").update(row).eq("id", id)).select().single().then(ok),
   remove: (id) => scoped(supabase.from("funcionarios").delete().eq("id", id)).then(ok),
@@ -290,17 +291,17 @@ export const funcionarios = {
 
 // ---- Vales de funcionários -------------------------------------------------
 export const vales = {
-  byFuncionario: (fid) =>
-    scoped(supabase.from("vales").select("*").eq("funcionario_id", fid)).order("data", { ascending: false }).then(ok),
-  list: (limit = 500) =>
-    scoped(supabase.from("vales").select("*, funcionarios(nome)")).order("data", { ascending: false }).limit(limit).then(ok),
+  byFuncionario: (fid) => allPages(() =>
+    scoped(supabase.from("vales").select("*").eq("funcionario_id", fid)).order("data", { ascending: false }).order("id")),
+  list: () => allPages(() =>
+    scoped(supabase.from("vales").select("*, funcionarios(nome)")).order("data", { ascending: false }).order("id")),
   create: (row) => supabase.from("vales").insert(withStore(row)).select().single().then(ok),
   remove: (id) => scoped(supabase.from("vales").delete().eq("id", id)).then(ok),
 };
 
 // ---- Serviços --------------------------------------------------------------
 export const servicos = {
-  list: () => scoped(supabase.from("servicos").select("*")).order("nome").then(ok),
+  list: () => allPages(() => scoped(supabase.from("servicos").select("*")).order("nome").order("id")),
   create: (row) => supabase.from("servicos").insert(withStore(row)).select().single().then(ok),
   update: (id, row) => scoped(supabase.from("servicos").update(row).eq("id", id)).select().single().then(ok),
   remove: (id) => scoped(supabase.from("servicos").delete().eq("id", id)).then(ok),
@@ -320,26 +321,16 @@ export const atendimentos = {
       if (page.length < 500) return rows;
     }
   },
-  list: (limit = 300) =>
-    supabase
-      .from("atendimentos")
-      .select("*, clientes(nome,telefone), parceiros(nome)")
-      .in("store_id", storeIds())
-      .order("data", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(limit)
-      .then(ok),
-  all: () => allPages(() => scoped(supabase.from("atendimentos")
+  // Histórico completo, em páginas: o PostgREST corta cada resposta em 1000
+  // linhas, e um limite fixo escondia as OS mais antigas.
+  list: () => allPages(() => scoped(supabase.from("atendimentos")
     .select("*, clientes(nome,telefone), parceiros(nome)"))
+    .order("data", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })),
+  byParceiro: (pid) => allPages(() => scoped(supabase.from("atendimentos")
+    .select("*").eq("parceiro_id", pid))
     .order("data", { ascending: false }).order("id", { ascending: false })),
-  byParceiro: (pid) =>
-    supabase
-      .from("atendimentos")
-      .select("*")
-      .eq("parceiro_id", pid)
-      .in("store_id", storeIds())
-      .order("data", { ascending: false })
-      .then(ok),
   async create(row) {
     const id = await supabase
       .rpc("create_legacy_atendimento", {
@@ -356,15 +347,11 @@ export const atendimentos = {
 
 // ---- Agenda de lavagens ---------------------------------------------------
 export const agenda = {
-  list: (limit = 500) =>
-    supabase
-      .from("agenda_lavagens")
-      .select("*, clientes(nome,telefone), carros(placa,veiculo)")
-      .in("store_id", storeIds())
-      .order("data", { ascending: true })
-      .order("hora", { ascending: true })
-      .limit(limit)
-      .then(ok),
+  list: () => allPages(() => scoped(supabase.from("agenda_lavagens")
+    .select("*, clientes(nome,telefone), carros(placa,veiculo)"))
+    .order("data", { ascending: true })
+    .order("hora", { ascending: true })
+    .order("id", { ascending: true })),
   create: (row) => supabase.from("agenda_lavagens").insert(withStore(row)).select().single().then(ok),
   update: (id, row) => scoped(supabase.from("agenda_lavagens").update(row).eq("id", id)).select().single().then(ok),
   remove: (id) => scoped(supabase.from("agenda_lavagens").delete().eq("id", id)).then(ok),
@@ -372,9 +359,7 @@ export const agenda = {
 
 // ---- Financeiro ------------------------------------------------------------
 export const financeiro = {
-  list: (limit = 500) =>
-    scoped(supabase.from("financeiro").select("*")).order("data", { ascending: false }).limit(limit).then(ok),
-  all: () => allPages(() => scoped(supabase.from("financeiro").select("*"))
+  list: () => allPages(() => scoped(supabase.from("financeiro").select("*"))
     .order("data", { ascending: false }).order("id", { ascending: false })),
   byAtendimento: (id) =>
     scoped(supabase.from("financeiro").select("*").eq("atendimento_id", id).eq("tipo", "ENTRADA")).then(ok),
@@ -389,14 +374,9 @@ export const financeiro = {
 export const presenca = {
   byData: (data) =>
     scoped(supabase.from("presenca").select("*, funcionarios(nome)").eq("data", data)).then(ok),
-  list: (limit = 200) =>
-    supabase
-      .from("presenca")
-      .select("*, funcionarios(nome)")
-      .in("store_id", storeIds())
-      .order("data", { ascending: false })
-      .limit(limit)
-      .then(ok),
+  list: () => allPages(() => scoped(supabase.from("presenca")
+    .select("*, funcionarios(nome)"))
+    .order("data", { ascending: false }).order("id", { ascending: false })),
   upsert: (row) =>
     supabase.from("presenca").upsert(withStore(row), { onConflict: "data,funcionario_id" }).select().single().then(ok),
 };

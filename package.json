@@ -9,6 +9,7 @@
     "start": "node scripts/preview-local.mjs --no-build",
     "lint": "eslint .",
     "test:catalog": "node scripts/check-shared-catalog.mjs",
+    "test:paginacao": "node --no-warnings scripts/check-carregar-tudo.mjs",
     "preview": "node scripts/preview-local.mjs",
     "preview:serve": "node scripts/preview-local.mjs --no-build"
   },
