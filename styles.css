@@ -384,3 +384,58 @@ select.mini { width: auto; max-width: 220px; padding: 6px 10px; font-size: 13px;
 .scope-option.active { border-color: var(--primary); background: rgba(47,124,255,.1); }
 .scope-option .scope-icon { font-size: 20px; line-height: 1; }
 .scope-option strong { font-size: 14px; }
+
+/* ---------- MENSALIDADE (js/assinatura-ui.js) ---------- */
+.tag.danger { background: rgba(229,72,77,.16); color: #ff8a8e; border-color: transparent; }
+html[data-theme="light"] .tag.danger { color: #c42b31; }
+.center { text-align: center; }
+.assinatura-link { color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.assinatura-tarja {
+  position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 10px;
+  padding: 10px 20px; font-size: 14px; border-top: 1px solid var(--line);
+}
+.assinatura-tarja p { margin: 0; flex: 1; min-width: 0; }
+.assinatura-tarja a { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.assinatura-tarja.danger { background: var(--danger); border-color: #b9363a; color: #fff; }
+.assinatura-tarja.warn { background: #3a2c10; border-color: rgba(240,169,59,.45); color: #ffd28a; }
+html[data-theme="light"] .assinatura-tarja.warn { background: #fff4dc; color: #8a5a00; }
+.assinatura-popup { width: min(440px, 100%); }
+.assinatura-popup h3 { margin: 4px 0 8px; font-size: 18px; }
+.assinatura-popup p { margin: 0 0 12px; }
+.assinatura-acoes { margin-top: 6px; flex-wrap: wrap; }
+.assinatura-icone { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-size: 20px; margin-bottom: 8px; }
+.assinatura-icone.danger { background: rgba(229,72,77,.16); }
+.assinatura-icone.warn { background: rgba(240,169,59,.16); }
+.assinatura-suspensa { align-content: center; }
+.assinatura-suspensa-corpo { width: min(860px, 100%); display: grid; gap: 4px; }
+.assinatura-suspensa-topo { display: grid; justify-items: center; text-align: center; border-color: rgba(229,72,77,.4); }
+.assinatura-suspensa-topo h2 { font-size: 20px; }
+.assinatura-suspensa-topo p { max-width: 600px; margin: 6px 0 0; }
+.assinatura-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 14px; }
+.assinatura-valor { display: grid; gap: 4px; align-content: center; border-radius: 12px; padding: 16px; }
+.assinatura-valor small { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.assinatura-valor strong { font-size: 28px; color: var(--txt); }
+.assinatura-valor.danger { background: rgba(229,72,77,.13); color: #ff8a8e; }
+.assinatura-valor.warn { background: rgba(240,169,59,.13); color: var(--warn); }
+.assinatura-valor.ok { background: rgba(31,184,122,.13); color: #4fe0a6; }
+html[data-theme="light"] .assinatura-valor.danger { color: #c42b31; }
+html[data-theme="light"] .assinatura-valor.warn { color: #8a5a00; }
+html[data-theme="light"] .assinatura-valor.ok { color: #127a51; }
+.assinatura-pagar { display: grid; gap: 8px; align-content: center; }
+.assinatura-pagar p { margin: 0; }
+.assinatura-botao { padding: 14px; font-size: 16px; font-weight: 700; }
+.assinatura-aviso { border-radius: 12px; padding: 14px; display: grid; gap: 6px; justify-items: start; }
+.assinatura-aviso p { margin: 0; }
+.assinatura-aviso.info { background: rgba(47,124,255,.13); }
+.assinatura-aviso.ok { background: rgba(31,184,122,.13); }
+.assinatura-debito {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+}
+.assinatura-debito p { margin: 2px 0 0; }
+.assinatura-competencia::first-letter { text-transform: uppercase; }
+@media (max-width: 720px) {
+  .assinatura-grid { grid-template-columns: 1fr; }
+  .assinatura-tarja { padding: 10px 14px; }
+  .assinatura-tarja .hide-mobile { display: none; }
+}

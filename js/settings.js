@@ -1,6 +1,7 @@
 import * as db from "./db.js?v=2.2.10";
 import { $, $$, esc, openModal, toast } from "./ui.js?v=2.2.0";
 import { setVersionPreference, versionPreference, newAppUrl } from "./version-switch.js?v=2.2.0";
+import { montarCobranca } from "./assinatura-ui.js?v=2.3.0";
 
 // ---- CPF -------------------------------------------------------------------
 const onlyDigits = (value) => String(value || "").replace(/[^0-9]/g, "");
@@ -84,6 +85,7 @@ export async function renderConfiguracoes(context) {
       </div>
     </div>
 
+    <div id="cobrancaConta"></div>
     ${profileCardHTML(profile)}
     ${businessCardHTML(business, isAdmin)}
     ${scopeCardHTML(stores)}
@@ -144,6 +146,7 @@ export async function renderConfiguracoes(context) {
       </div>
     </div>`}`;
 
+  void montarCobranca($("#cobrancaConta"), { podeGerenciarDebito: isAdmin });
   mountProfileCard(profile, context);
   mountBusinessCard(business, context, isAdmin);
   mountScopeCard(context);

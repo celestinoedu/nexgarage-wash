@@ -28,6 +28,8 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { CobrancaSection } from "@/components/assinatura/CobrancaSection";
+import { EVENTO_ABRIR_COBRANCA } from "@/components/assinatura/AvisoAssinatura";
 import { useAuth } from "@/components/AuthProvider";
 import type { StoreScope } from "@/components/StoreProvider";
 import { useStore } from "@/components/StoreProvider";
@@ -128,8 +130,21 @@ export default function SettingsPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       if (window.location.hash === "#conta") setTab("account");
+      // Avisos de mensalidade e retorno do Mercado Pago apontam para #cobranca.
+      if (window.location.hash === "#cobranca") setTab("billing");
     }, 0);
-    return () => window.clearTimeout(timer);
+    const aoMudarHash = () => {
+      if (window.location.hash === "#cobranca") setTab("billing");
+      if (window.location.hash === "#conta") setTab("account");
+    };
+    const abrirCobranca = () => setTab("billing");
+    window.addEventListener("hashchange", aoMudarHash);
+    window.addEventListener(EVENTO_ABRIR_COBRANCA, abrirCobranca);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("hashchange", aoMudarHash);
+      window.removeEventListener(EVENTO_ABRIR_COBRANCA, abrirCobranca);
+    };
   }, []);
 
   useEffect(() => {
@@ -444,7 +459,7 @@ export default function SettingsPage() {
             />
           ) : null}
           {tab === "billing" ? (
-            <BillingSection
+            <CobrancaSection
               storesCount={stores.length}
               usersCount={accountUsers.length || 1}
             />
@@ -963,31 +978,6 @@ function SecuritySection({
     </section>
   );
 }
-function BillingSection({
-  storesCount,
-  usersCount,
-}: {
-  storesCount: number;
-  usersCount: number;
-}) {
-  return (
-    <section className="rounded-2xl border border-line bg-white shadow-soft">
-      <Header
-        title="Plano e cobrança"
-        detail="Resumo da estrutura ativa da conta."
-      />
-      <div className="grid gap-4 p-5 sm:grid-cols-3">
-        <Metric label="Situação" value="Conta ativa" />
-        <Metric label="Lojas" value={String(storesCount)} />
-        <Metric label="Usuários" value={String(usersCount)} />
-      </div>
-      <p className="border-t border-line p-5 text-sm text-slate-500">
-        A cobrança automática ainda não está vinculada. Nenhum cartão ou
-        assinatura será criado sem uma configuração futura explícita.
-      </p>
-    </section>
-  );
-}
 function PreferencesSection({
   scope,
   onScope,
@@ -1150,14 +1140,6 @@ function Notice({
     >
       {children}
     </p>
-  );
-}
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <article className="rounded-xl bg-slate-50 p-4">
-      <p className="text-xs font-bold text-slate-500">{label}</p>
-      <strong className="mt-1 block text-xl">{value}</strong>
-    </article>
   );
 }
 function translateError(value: string) {

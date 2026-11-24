@@ -3,9 +3,10 @@ import { $, $$, money, dateBR, today, esc, norm, toast, openModal, closeModal, c
 import { renderNovoRegistro } from "./novo.js?v=2.2.10";
 import { renderRelatorios } from "./relatorios.js?v=2.2.10";
 import { downloadOrder } from "./pdf.js?v=2.2.10";
-import { renderConfiguracoes } from "./settings.js?v=2.2.10";
+import { renderConfiguracoes } from "./settings.js?v=2.3.0";
 import { applyVersionPreference, mountVersionToggle, showNewVersionNotice, versionToggleHTML } from "./version-switch.js?v=2.2.0";
 import { calcRateioPorLoja, splitEntrada } from "./rateio.mjs";
+import { aoMudarAssinatura, contaBloqueada, encerrarAssinatura, iniciarAssinatura, montarAvisoAssinatura, renderAcessoSuspenso } from "./assinatura-ui.js?v=2.3.0";
 
 const BASE_MENU = [
   ["dashboard", "🏠", "Início"],
@@ -27,7 +28,7 @@ const state = {
   permissions: null,
 };
 
-const APP_VERSION = "2.2.11";
+const APP_VERSION = "2.3.0";
 const menuItems = () => [...BASE_MENU, ["configuracoes", "⚙️", "Configurações"]];
 
 // Rodapé com dados da desenvolvedora + versão.
@@ -69,6 +70,7 @@ async function boot() {
     state.store = null;
     state.permissions = null;
     db.access.setActiveStore(null);
+    encerrarAssinatura();
     renderLogin();
   });
   if (state.session) await prepareStore(false);
@@ -96,8 +98,37 @@ async function selectStore(store) {
   db.access.setActiveStore(store);
   state.store = store;
   state.permissions = await db.access.permissions(store);
+  await iniciarAssinatura(store.account_id);
+  abrirSistemaOuPagamento();
+}
+
+// Conta bloqueada por atraso (regra no banco): no lugar do sistema, só a tela
+// de pagamento. Quando o pagamento é confirmado, o sistema volta sozinho.
+let telaSuspensa = false;
+function abrirSistemaOuPagamento() {
+  if (contaBloqueada()) {
+    telaSuspensa = true;
+    window.onhashchange = null;
+    renderAcessoSuspenso({
+      podeGerenciarDebito: Boolean(state.permissions?.canManageAccount),
+      footer: footerHTML(),
+      onSair: () => db.auth.signOut(),
+      onTrocarLoja: state.stores.some((item) => item.account_id !== state.store?.account_id) ? () => prepareStore(true) : null,
+    });
+    return;
+  }
+  telaSuspensa = false;
   renderShell();
 }
+
+aoMudarAssinatura(() => {
+  if (!state.store) return;
+  if (contaBloqueada() !== telaSuspensa) {
+    if (telaSuspensa) toast("Pagamento confirmado! Acesso liberado.");
+    return abrirSistemaOuPagamento();
+  }
+  if (!telaSuspensa) montarAvisoAssinatura();
+});
 
 function renderSetup() {
   $("#app").innerHTML = `
@@ -353,6 +384,7 @@ function renderShell() {
 
   mountVersionToggle();
   showNewVersionNotice();
+  montarAvisoAssinatura();
 
   window.onhashchange = route;
   route();

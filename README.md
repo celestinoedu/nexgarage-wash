@@ -112,6 +112,14 @@ Os campos CPF, WhatsApp e data de nascimento exigem a migração
 `supabase/nexwash_profile_fields.sql`. Enquanto ela não for aplicada, as duas versões
 escondem esses campos e seguem salvando nome e telefone.
 
+## Mensalidade, avisos e bloqueio
+
+A Lotus controla a mensalidade de cada conta em `/app/admin/` (R$ 100,00, dia 25).
+Perto do vencimento e no atraso, as duas versões mostram pop-up diário e tarja;
+passada a tolerância, o banco bloqueia o acesso e só a tela de pagamento abre.
+O pagamento é pelo Mercado Pago, com baixa automática. Ativação, Mercado Pago e
+peças em [docs/ASSINATURAS.md](docs/ASSINATURAS.md). Teste: `npm run test:assinaturas`.
+
 ## Banco de dados
 
 O schema multiloja está em `supabase/nexwash_multistore.sql`. A migração foi aplicada de forma aditiva ao projeto Supabase legado do NexWash: as tabelas originais foram preservadas e os dados foram copiados para a nova estrutura.

@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  ShieldCheck,
   UserCog,
   Sparkles,
   Target,
@@ -28,6 +29,10 @@ import { NexWashLogo } from "./NexWashLogo";
 import { useAuth } from "./AuthProvider";
 import { useStore } from "./StoreProvider";
 import { VersionSwitch } from "./VersionSwitch";
+import { useAssinatura } from "./AssinaturaProvider";
+import { AcessoSuspenso } from "./assinatura/AcessoSuspenso";
+import { AvisoAssinatura } from "./assinatura/AvisoAssinatura";
+import { avisoDoDia } from "@/lib/assinatura";
 
 const navGroups = [
   {
@@ -178,9 +183,11 @@ function UserMenu({
   fullName,
   initials,
   email,
+  ehLotus,
   onSignOut,
 }: {
   configured: boolean;
+  ehLotus: boolean;
   fullName: string;
   initials: string;
   email: string;
@@ -254,6 +261,16 @@ function UserMenu({
           >
             <Settings size={17} aria-hidden /> Configurações
           </Link>
+          {ehLotus ? (
+            <Link
+              href="/admin"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className={itemClass}
+            >
+              <ShieldCheck size={17} aria-hidden /> Painel administrativo
+            </Link>
+          ) : null}
           {configured ? (
             <button
               role="menuitem"
@@ -285,7 +302,11 @@ export function AppShell({
   const router = useRouter();
   const { configured, loading, user, signOut } = useAuth();
   const { currentStore, consolidated } = useStore();
+  const { assinatura, ehLotus } = useAssinatura();
   const [menuOpen, setMenuOpen] = useState(false);
+  // Conta bloqueada por atraso (regra no banco): qualquer página vira a tela de pagamento.
+  const aviso = avisoDoDia(assinatura);
+  const bloqueada = aviso.bloqueio.bloqueada;
 
   useEffect(() => {
     if (configured && !loading && !user) router.replace("/login");
@@ -369,6 +390,7 @@ export function AppShell({
                 fullName={fullName}
                 initials={initials}
                 email={user?.email ?? ""}
+                ehLotus={ehLotus}
                 onSignOut={async () => {
                   if (!configured) return;
                   await signOut();
@@ -379,9 +401,11 @@ export function AppShell({
           </div>
         </header>
         <div className="mx-auto max-w-[1500px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
-          {children}
+          {bloqueada ? <AcessoSuspenso /> : children}
         </div>
+        {aviso.exibir ? <div className="h-12" aria-hidden /> : null}
       </main>
+      <AvisoAssinatura />
       <MobileBottomNavigation />
     </div>
   );
