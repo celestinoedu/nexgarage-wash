@@ -9,6 +9,11 @@ export const requiredEnv = (name: string) => {
   return value
 }
 
+/** Erro da API do Mercado Pago com o status HTTP (ex.: 404 = recurso inexistente). */
+export class ErroMercadoPago extends Error {
+  constructor(public status: number, message: string) { super(message) }
+}
+
 export async function mp<T>(path: string, init: { method?: string; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
   const response = await fetch(`${MP_API}${path}`, {
     method: init.method ?? 'GET',
@@ -20,7 +25,7 @@ export async function mp<T>(path: string, init: { method?: string; body?: unknow
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   })
   const text = await response.text()
-  if (!response.ok) throw new Error(`Mercado Pago ${init.method ?? 'GET'} ${path} → ${response.status}: ${text.slice(0, 500)}`)
+  if (!response.ok) throw new ErroMercadoPago(response.status, `Mercado Pago ${init.method ?? 'GET'} ${path} → ${response.status}: ${text.slice(0, 500)}`)
   return (text ? JSON.parse(text) : null) as T
 }
 

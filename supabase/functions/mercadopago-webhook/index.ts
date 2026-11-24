@@ -1,6 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
-import { hojeLocal, mp, requiredEnv } from '../_shared/mercadopago.ts'
+import { ErroMercadoPago, hojeLocal, mp, requiredEnv } from '../_shared/mercadopago.ts'
 
 // Recebe as notificações do Mercado Pago (configuradas em "Suas integrações
 // → Webhooks"). Publicada SEM verificação de JWT, porque quem chama é o
@@ -69,6 +69,12 @@ Deno.serve(async (request) => {
     }
     return new Response('ok')
   } catch (error) {
+    // Recurso inexistente no Mercado Pago (ex.: "Simular notificação", que usa
+    // id de exemplo): reenviar não resolve, então confirma o recebimento.
+    if (error instanceof ErroMercadoPago && error.status === 404) {
+      console.warn('[mercadopago-webhook] recurso inexistente no Mercado Pago, ignorado', { tipo, id })
+      return new Response('ok')
+    }
     // 500 faz o Mercado Pago reenviar a notificação mais tarde.
     console.error('[mercadopago-webhook]', { tipo, id }, error)
     return new Response('erro', { status: 500 })
