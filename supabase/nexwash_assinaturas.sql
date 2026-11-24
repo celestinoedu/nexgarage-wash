@@ -250,156 +250,153 @@ create policy faturas_assinatura_select on public.faturas_assinatura for select 
 -- `is_account_member` não muda: conta e dados do negócio seguem legíveis; a
 -- única policy operacional que a usava (partners_select) é ajustada abaixo.
 
-create temporary table _nexwash_funcoes (
-  assinatura regprocedure primary key,
-  original text not null,
-  original_alternativa text,
-  novo text not null
-) on commit drop;
-
-insert into _nexwash_funcoes values
-(
-  'public.is_account_admin(uuid)',
-  $f$
-  select exists(select 1 from account_memberships where account_id = target_account and user_id = auth.uid() and active and role in ('owner', 'admin'));
-$f$,
-  null,
-  $f$
-  select exists(select 1 from account_memberships where account_id = target_account and user_id = auth.uid() and active and role in ('owner', 'admin'))
-     and not public.account_blocked(target_account);
-$f$
-),
-(
-  'public.has_store_access(uuid)',
-  $f$
-  select exists(
-    select 1 from stores s
-    where s.id = target_store and s.active and (
-      exists(select 1 from account_memberships am where am.account_id = s.account_id and am.user_id = auth.uid() and am.active and am.role in ('owner', 'admin'))
-      or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active)
-    )
-  );
-$f$,
-  null,
-  $f$
-  select public.has_store_membership(target_store) and not public.store_blocked(target_store);
-$f$
-),
-(
-  'public.can_manage_store(uuid)',
-  $f$
-  select exists(
-    select 1 from stores s where s.id = target_store and (
-      is_account_admin(s.account_id)
-      or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager'))
-    )
-  );
-$f$,
-  null,
-  $f$
-  select exists(
-    select 1 from stores s where s.id = target_store and (
-      is_account_admin(s.account_id)
-      or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager'))
-    )
-  ) and not public.store_blocked(target_store);
-$f$
-),
-(
-  'public.can_operate_store(uuid)',
-  $f$
-  select exists(
-    select 1 from stores s where s.id = target_store and (
-      is_account_admin(s.account_id)
-      or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager', 'operator'))
-    )
-  );
-$f$,
-  null,
-  $f$
-  select exists(
-    select 1 from stores s where s.id = target_store and (
-      is_account_admin(s.account_id)
-      or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager', 'operator'))
-    )
-  ) and not public.store_blocked(target_store);
-$f$
-),
-(
-  'public.can_manage_finance(uuid)',
-  $f$
-  select exists(
-    select 1 from stores s where s.id = target_store and (
-      is_account_admin(s.account_id)
-      or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager', 'finance'))
-    )
-  );
-$f$,
-  null,
-  $f$
-  select exists(
-    select 1 from stores s where s.id = target_store and (
-      is_account_admin(s.account_id)
-      or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager', 'finance'))
-    )
-  ) and not public.store_blocked(target_store);
-$f$
-),
-(
-  'public.can_operate_account(uuid)',
-  -- Versão de supabase/nexwash_account_partners.sql (a que está em uso).
-  $f$
-  select public.is_account_admin(target_account) or exists(
-    select 1
-    from public.stores s
-    join public.store_memberships sm on sm.store_id = s.id
-    where s.account_id = target_account
-      and s.active
-      and sm.user_id = auth.uid()
-      and sm.active
-      and sm.role in ('admin', 'manager', 'operator')
-  );
-$f$,
-  -- Versão original de supabase/nexwash_multistore.sql.
-  $f$
-  select is_account_admin(target_account) or exists(
-    select 1
-    from stores s
-    join store_memberships sm on sm.store_id = s.id
-    where s.account_id = target_account
-      and s.active
-      and sm.user_id = auth.uid()
-      and sm.active
-      and sm.role in ('admin', 'manager', 'operator')
-  );
-$f$,
-  $f$
-  select (public.is_account_admin(target_account) or exists(
-    select 1
-    from public.stores s
-    join public.store_memberships sm on sm.store_id = s.id
-    where s.account_id = target_account
-      and s.active
-      and sm.user_id = auth.uid()
-      and sm.active
-      and sm.role in ('admin', 'manager', 'operator')
-  )) and not public.account_blocked(target_account);
-$f$
-);
-
-do $$
+-- Um único bloco: confere as seis definições atuais e só então troca. Se
+-- qualquer uma divergir, nada é alterado. (Sem tabela temporária: o SQL
+-- Editor do Supabase não a mantém entre comandos.)
+do $bloco$
 declare
   f record;
   atual text;
-  normaliza constant text := '\s+';
   divergentes text[] := '{}';
+  funcoes constant text[] := array[
+    array[
+      'public.is_account_admin(uuid)',
+      $f$
+      select exists(select 1 from account_memberships where account_id = target_account and user_id = auth.uid() and active and role in ('owner', 'admin'));
+    $f$,
+      null::text,
+      $f$
+      select exists(select 1 from account_memberships where account_id = target_account and user_id = auth.uid() and active and role in ('owner', 'admin'))
+         and not public.account_blocked(target_account);
+    $f$
+    ],
+    array[
+      'public.has_store_access(uuid)',
+      $f$
+      select exists(
+        select 1 from stores s
+        where s.id = target_store and s.active and (
+          exists(select 1 from account_memberships am where am.account_id = s.account_id and am.user_id = auth.uid() and am.active and am.role in ('owner', 'admin'))
+          or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active)
+        )
+      );
+    $f$,
+      null::text,
+      $f$
+      select public.has_store_membership(target_store) and not public.store_blocked(target_store);
+    $f$
+    ],
+    array[
+      'public.can_manage_store(uuid)',
+      $f$
+      select exists(
+        select 1 from stores s where s.id = target_store and (
+          is_account_admin(s.account_id)
+          or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager'))
+        )
+      );
+    $f$,
+      null::text,
+      $f$
+      select exists(
+        select 1 from stores s where s.id = target_store and (
+          is_account_admin(s.account_id)
+          or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager'))
+        )
+      ) and not public.store_blocked(target_store);
+    $f$
+    ],
+    array[
+      'public.can_operate_store(uuid)',
+      $f$
+      select exists(
+        select 1 from stores s where s.id = target_store and (
+          is_account_admin(s.account_id)
+          or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager', 'operator'))
+        )
+      );
+    $f$,
+      null::text,
+      $f$
+      select exists(
+        select 1 from stores s where s.id = target_store and (
+          is_account_admin(s.account_id)
+          or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager', 'operator'))
+        )
+      ) and not public.store_blocked(target_store);
+    $f$
+    ],
+    array[
+      'public.can_manage_finance(uuid)',
+      $f$
+      select exists(
+        select 1 from stores s where s.id = target_store and (
+          is_account_admin(s.account_id)
+          or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager', 'finance'))
+        )
+      );
+    $f$,
+      null::text,
+      $f$
+      select exists(
+        select 1 from stores s where s.id = target_store and (
+          is_account_admin(s.account_id)
+          or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active and sm.role in ('admin', 'manager', 'finance'))
+        )
+      ) and not public.store_blocked(target_store);
+    $f$
+    ],
+    array[
+      'public.can_operate_account(uuid)',
+      -- Versão de supabase/nexwash_account_partners.sql (a que está em uso).
+      $f$
+      select public.is_account_admin(target_account) or exists(
+        select 1
+        from public.stores s
+        join public.store_memberships sm on sm.store_id = s.id
+        where s.account_id = target_account
+          and s.active
+          and sm.user_id = auth.uid()
+          and sm.active
+          and sm.role in ('admin', 'manager', 'operator')
+      );
+    $f$,
+      -- Versão original de supabase/nexwash_multistore.sql.
+      $f$
+      select is_account_admin(target_account) or exists(
+        select 1
+        from stores s
+        join store_memberships sm on sm.store_id = s.id
+        where s.account_id = target_account
+          and s.active
+          and sm.user_id = auth.uid()
+          and sm.active
+          and sm.role in ('admin', 'manager', 'operator')
+      );
+    $f$,
+      $f$
+      select (public.is_account_admin(target_account) or exists(
+        select 1
+        from public.stores s
+        join public.store_memberships sm on sm.store_id = s.id
+        where s.account_id = target_account
+          and s.active
+          and sm.user_id = auth.uid()
+          and sm.active
+          and sm.role in ('admin', 'manager', 'operator')
+      )) and not public.account_blocked(target_account);
+    $f$
+    ]
+  ];
 begin
-  for f in select * from _nexwash_funcoes loop
-    select btrim(regexp_replace(p.prosrc, normaliza, ' ', 'g')) into atual
-      from pg_proc p where p.oid = f.assinatura::oid;
-    if atual is distinct from btrim(regexp_replace(f.original, normaliza, ' ', 'g'))
-       and atual is distinct from btrim(regexp_replace(coalesce(f.original_alternativa, ''), normaliza, ' ', 'g'))
-       and atual is distinct from btrim(regexp_replace(f.novo, normaliza, ' ', 'g')) then
+  for f in
+    select funcoes[i][1]::regprocedure as assinatura, funcoes[i][2] as original, funcoes[i][3] as original_alternativa, funcoes[i][4] as novo
+      from generate_subscripts(funcoes, 1) as i
+  loop
+    select btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) into atual from pg_proc p where p.oid = f.assinatura::oid;
+    if atual is distinct from btrim(regexp_replace(f.original, '\s+', ' ', 'g'))
+       and atual is distinct from btrim(regexp_replace(coalesce(f.original_alternativa, ''), '\s+', ' ', 'g'))
+       and atual is distinct from btrim(regexp_replace(f.novo, '\s+', ' ', 'g')) then
       divergentes := divergentes || f.assinatura::text;
     end if;
   end loop;
@@ -407,31 +404,23 @@ begin
     raise exception 'Nada foi alterado: a definição atual difere da esperada em %. Rode supabase/diagnostico_assinaturas.sql e revise antes de aplicar.',
       array_to_string(divergentes, ', ');
   end if;
-end;
-$$;
 
--- Regra de acesso de sempre, sem o bloqueio: usada só na lista de lojas.
-create or replace function public.has_store_membership(target_store uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists(
-    select 1 from stores s
-    where s.id = target_store and s.active and (
-      exists(select 1 from account_memberships am where am.account_id = s.account_id and am.user_id = auth.uid() and am.active and am.role in ('owner', 'admin'))
-      or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active)
-    )
-  );
-$$;
+  -- Regra de acesso de sempre, sem o bloqueio: usada só na lista de lojas.
+  create or replace function public.has_store_membership(target_store uuid) returns boolean
+  language sql stable security definer set search_path = public as $fn$
+    select exists(
+      select 1 from stores s
+      where s.id = target_store and s.active and (
+        exists(select 1 from account_memberships am where am.account_id = s.account_id and am.user_id = auth.uid() and am.active and am.role in ('owner', 'admin'))
+        or exists(select 1 from store_memberships sm where sm.store_id = s.id and sm.user_id = auth.uid() and sm.active)
+      )
+    );
+  $fn$;
 
-revoke all on function public.has_store_membership(uuid) from public, anon;
-grant execute on function public.has_store_membership(uuid) to authenticated;
-
-do $$
-declare
-  f record;
-begin
   for f in
-    select t.novo, p.proname, p.proargnames[1] as parametro
-      from _nexwash_funcoes t join pg_proc p on p.oid = t.assinatura::oid
+    select funcoes[i][4] as novo, p.proname, p.proargnames[1] as parametro
+      from generate_subscripts(funcoes, 1) as i
+      join pg_proc p on p.oid = (funcoes[i][1]::regprocedure)::oid
   loop
     -- Só o corpo muda: nome, parâmetros, retorno, security definer e
     -- search_path continuam os mesmos, e as policies seguem apontando para ela.
@@ -441,7 +430,10 @@ begin
     );
   end loop;
 end;
-$$;
+$bloco$;
+
+revoke all on function public.has_store_membership(uuid) from public, anon;
+grant execute on function public.has_store_membership(uuid) to authenticated;
 
 -- A lista de lojas continua visível com a conta bloqueada (tela de pagamento).
 drop policy if exists stores_select_access on public.stores;
