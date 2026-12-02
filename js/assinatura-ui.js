@@ -27,7 +27,7 @@ import {
 const COLUNAS = "account_id, valor_mensal, proximo_vencimento, dia_vencimento, dias_aviso, dias_tolerancia, ativa, mp_preapproval_status";
 const QUINZE_MINUTOS = 15 * 60_000;
 
-const estado = { accountId: null, assinatura: null, ouvintes: new Set(), timer: null, aguardando: null, espera: null };
+const estado = { accountId: null, assinatura: null, dia: null, ouvintes: new Set(), timer: null, aguardando: null, espera: null };
 
 const normalizar = (linha) => (linha ? { ...linha, valor_mensal: Number(linha.valor_mensal) } : null);
 const assinaturaChave = (a) => (a ? `${a.ativa}|${a.proximo_vencimento}|${a.mp_preapproval_status}|${a.valor_mensal}|${a.dias_tolerancia}|${a.dias_aviso}` : "");
@@ -55,9 +55,15 @@ export async function recarregarAssinatura() {
   const accountId = estado.accountId;
   const nova = await buscar(accountId);
   if (accountId !== estado.accountId) return estado.assinatura;
-  const mudou = assinaturaChave(nova) !== assinaturaChave(estado.assinatura);
+  // A virada do dia também conta como mudança: o bloqueio (e o texto do aviso)
+  // depende da data de hoje, mesmo sem nada mudar no banco. Sem isso, quem
+  // deixava o sistema aberto continuava nele depois do bloqueio e recebia
+  // erros do banco ("Account admin access required" em Configurações).
+  const hoje = hojeLocal();
+  const mudou = assinaturaChave(nova) !== assinaturaChave(estado.assinatura) || hoje !== estado.dia;
   const anterior = estado.assinatura;
   estado.assinatura = nova;
+  estado.dia = hoje;
   if (mudou) estado.ouvintes.forEach((fn) => fn(nova, anterior));
   return nova;
 }
@@ -67,6 +73,7 @@ export async function iniciarAssinatura(accountId) {
   if (estado.accountId !== accountId) {
     estado.accountId = accountId;
     estado.assinatura = await buscar(accountId);
+    estado.dia = hojeLocal();
   }
   if (!estado.timer) {
     estado.timer = window.setInterval(() => void recarregarAssinatura(), QUINZE_MINUTOS);

@@ -3,10 +3,10 @@ import { $, $$, money, dateBR, today, esc, norm, toast, openModal, closeModal, c
 import { renderNovoRegistro } from "./novo.js?v=2.2.10";
 import { renderRelatorios } from "./relatorios.js?v=2.2.10";
 import { downloadOrder } from "./pdf.js?v=2.2.10";
-import { renderConfiguracoes } from "./settings.js?v=2.3.0";
+import { renderConfiguracoes } from "./settings.js?v=2.3.1";
 import { applyVersionPreference, mountVersionToggle, showNewVersionNotice, versionToggleHTML } from "./version-switch.js?v=2.2.0";
 import { calcRateioPorLoja, splitEntrada } from "./rateio.mjs";
-import { aoMudarAssinatura, contaBloqueada, encerrarAssinatura, iniciarAssinatura, montarAvisoAssinatura, renderAcessoSuspenso } from "./assinatura-ui.js?v=2.3.0";
+import { aoMudarAssinatura, contaBloqueada, encerrarAssinatura, iniciarAssinatura, montarAvisoAssinatura, renderAcessoSuspenso } from "./assinatura-ui.js?v=2.3.1";
 
 const BASE_MENU = [
   ["dashboard", "🏠", "Início"],
@@ -407,6 +407,9 @@ const ROUTES = {
 };
 
 async function route() {
+  // O bloqueio depende da data de hoje: com o sistema aberto desde antes do
+  // bloqueio, a próxima navegação já leva à tela de pagamento.
+  if (!telaSuspensa && contaBloqueada()) return abrirSistemaOuPagamento();
   const id = (location.hash.replace("#", "") || "dashboard");
   const fn = ROUTES[id] || viewDashboard;
   document.body.classList.remove("nav-open");

@@ -1,7 +1,7 @@
 import * as db from "./db.js?v=2.2.10";
 import { $, $$, esc, openModal, toast } from "./ui.js?v=2.2.0";
 import { setVersionPreference, versionPreference, newAppUrl } from "./version-switch.js?v=2.2.0";
-import { montarCobranca } from "./assinatura-ui.js?v=2.3.0";
+import { contaBloqueada, montarCobranca } from "./assinatura-ui.js?v=2.3.1";
 
 // ---- CPF -------------------------------------------------------------------
 const onlyDigits = (value) => String(value || "").replace(/[^0-9]/g, "");
@@ -56,7 +56,11 @@ const storeRoleLabel = (role) =>
 
 const errorMessage = (error) => {
   const message = String(error?.message || error || "Não foi possível concluir.");
-  if (message.includes("Account admin")) return "Somente o proprietário ou administrador pode gerenciar acessos.";
+  if (message.includes("Account admin")) {
+    return contaBloqueada()
+      ? "Acesso suspenso por mensalidade em atraso. Após o pagamento, a gestão de lojas e usuários é liberada."
+      : "Somente o proprietário ou administrador pode gerenciar acessos.";
+  }
   if (message.includes("Owner access")) return "O acesso do proprietário é protegido e não pode ser alterado.";
   if (message.includes("User must create")) return "Este e-mail ainda não possui login. O usuário deve criar o login antes da liberação.";
   if (message.includes("Store name")) return "Informe o nome da loja.";
@@ -69,11 +73,20 @@ export async function renderConfiguracoes(context) {
   const accountId = context?.store?.account_id;
 
   // Meus dados e Visualização valem para qualquer usuário; lojas e acessos
-  // continuam restritos a proprietário e administrador.
+  // continuam restritos a proprietário e administrador. Se o banco recusar a
+  // lista de usuários, o restante da página (inclusive a mensalidade) abre
+  // normalmente e o aviso aparece só no quadro de usuários.
+  let usersError = "";
   const [profile, stores, users, business] = await Promise.all([
     db.perfil.get(),
     db.access.stores(),
-    isAdmin ? db.access.accountUsers(accountId) : Promise.resolve([]),
+    isAdmin
+      ? db.access.accountUsers(accountId).catch((error) => {
+          console.warn("[configurações] usuários", error);
+          usersError = errorMessage(error);
+          return [];
+        })
+      : Promise.resolve([]),
     db.business.get(accountId),
   ]);
 
@@ -122,6 +135,7 @@ export async function renderConfiguracoes(context) {
         <table>
           <thead><tr><th>Usuário</th><th>Papel na conta</th><th>Lojas</th><th></th></tr></thead>
           <tbody>
+            ${usersError ? `<tr><td colspan="4" class="muted">${esc(usersError)}</td></tr>` : ""}
             ${users.map((user) => `
               <tr>
                 <td><strong>${esc(user.full_name)}</strong><br><span class="muted small">${esc(user.email)}</span></td>
