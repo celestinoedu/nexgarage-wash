@@ -87,6 +87,21 @@ npm run lint
 npm run preview      # build da interface moderna /app e servidor na porta 4321
 ```
 
+## Lembretes de pagamento e divisão dos sócios
+
+Cada parceiro pode ter até três datas de lembrete de pagamento. O aviso aparece
+no NexWash no dia cadastrado, pelo horário de São Paulo, dentro do filtro de
+lojas selecionado. As datas podem ser editadas ou removidas em **Parceiros**.
+
+Serviços realizados desde 01/12/2026 dividem em partes iguais o valor dos sócios
+após a parcela da empresa. A data de recebimento continua definindo o período do
+caixa, e serviços realizados até novembro seguem sua divisão histórica.
+
+A migração `supabase/migrations/20261210104027_partner_payment_reminders_equal_profit_split.sql`
+foi aplicada no Supabase de produção do NexWash em 10/12/2026. Em outros ambientes,
+aplique a migração antes de publicar o frontend. O ensaio local usa
+`node scripts/check-partner-reminders-and-split.mjs`.
+
 ## Escopo de dados: por loja ou consolidado
 
 Disponível nas **duas versões**, em **Configurações → Visualização**:

@@ -1,6 +1,17 @@
 const toCents = (value) => Math.round((Number(value) || 0) * 100);
 const toMoney = (value) => value / 100;
 
+export const EQUAL_SERVICE_SPLIT_FROM = "2026-12-01";
+
+export function usesLegacyServiceSplit(baseAntiga, serviceDate) {
+  return Boolean(baseAntiga && (!serviceDate || serviceDate < EQUAL_SERVICE_SPLIT_FROM));
+}
+
+export function withEffectiveEntrySplit(entry, service) {
+  if (!service || service.store_id !== entry.store_id) return entry;
+  return { ...entry, base_antiga: usesLegacyServiceSplit(entry.base_antiga, service.data) };
+}
+
 // Arredonda cada lançamento em centavos e deixa o centavo residual com Yuri.
 export function splitEntrada(row, pct = 0) {
   const recebido = toCents(row.valor);
