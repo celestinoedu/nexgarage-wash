@@ -1,5 +1,7 @@
 -- Executar após nexwash_shared_catalog.sql e nexwash_account_partners.sql.
 begin;
+set local lock_timeout = '3s';
+set local statement_timeout = '30s';
 
 alter table public.parceiros
   add column if not exists payment_reminder_dates date[] not null default '{}';

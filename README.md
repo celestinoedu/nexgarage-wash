@@ -97,9 +97,10 @@ Serviços realizados desde 01/12/2026 dividem em partes iguais o valor dos sóci
 após a parcela da empresa. A data de recebimento continua definindo o período do
 caixa, e serviços realizados até novembro seguem sua divisão histórica.
 
-Aplicar `supabase/migrations/20261210014304_partner_payment_reminders_equal_profit_split.sql`
-no banco do NexWash antes de publicar esta versão do frontend. O ensaio local
-usa `node scripts/check-partner-reminders-and-split.mjs`.
+A migração `supabase/migrations/20261210104027_partner_payment_reminders_equal_profit_split.sql`
+foi aplicada no Supabase de produção do NexWash em 10/12/2026. Em outros ambientes,
+aplique a migração antes de publicar o frontend. O ensaio local usa
+`node scripts/check-partner-reminders-and-split.mjs`.
 
 ## Escopo de dados: por loja ou consolidado
 

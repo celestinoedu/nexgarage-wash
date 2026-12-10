@@ -78,7 +78,7 @@ try {
     create policy store_service on atendimentos for select to authenticated using (store_id = 10);
     create policy store_finance on financeiro for select to authenticated using (store_id = 10);
   `);
-  const migration = await readFile(new URL("../supabase/migrations/20261210014304_partner_payment_reminders_equal_profit_split.sql", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../supabase/migrations/20261210104027_partner_payment_reminders_equal_profit_split.sql", import.meta.url), "utf8");
   await db.exec(migration);
   await db.exec("set role authenticated;");
   const view = (await db.query("select id, source, active, payment_reminder_dates from payment_reminder_partners order by id")).rows;
