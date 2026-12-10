@@ -284,6 +284,15 @@ select.mini { width: auto; max-width: 220px; padding: 6px 10px; font-size: 13px;
 .alert { background: rgba(240,169,59,.12); border: 1px solid rgba(240,169,59,.4); color: var(--warn); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
 .alert-action { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .alert-action .btn { margin-left: auto; }
+.payment-reminders { max-width: 1200px; padding: 16px 20px 0; }
+.payment-reminders:empty { display: none; }
+.payment-reminders .alert { margin: 0; overflow-wrap: anywhere; }
+.payment-reminders .alert p { margin: 4px 0 0; }
+.reminder-fields { min-width: 0; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.reminder-fields legend { padding: 0 4px; font-weight: 700; }
+.reminder-fields p { margin: 0 0 8px; }
+.reminder-fields .grid-form { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); }
+.reminder-fields input { min-width: 0; width: 100%; }
 .report-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0 18px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .service-values label { display: grid; gap: 2px; color: var(--muted); font-size: 11px; }

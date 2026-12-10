@@ -1,11 +1,12 @@
 import * as db from "./db.js?v=2.2.10";
 import { $, $$, money, dateBR, today, esc, norm, toast, openModal, closeModal, confirmDialog, formData } from "./ui.js?v=2.2.0";
-import { renderNovoRegistro } from "./novo.js?v=2.2.10";
-import { renderRelatorios } from "./relatorios.js?v=2.2.10";
+import { renderNovoRegistro } from "./novo.js?v=2.3.2";
+import { renderRelatorios } from "./relatorios.js?v=2.3.2";
 import { downloadOrder } from "./pdf.js?v=2.2.10";
 import { renderConfiguracoes } from "./settings.js?v=2.3.1";
 import { applyVersionPreference, mountVersionToggle, showNewVersionNotice, versionToggleHTML } from "./version-switch.js?v=2.2.0";
-import { calcRateioPorLoja, splitEntrada } from "./rateio.mjs";
+import { calcRateioPorLoja, splitEntrada, usesLegacyServiceSplit, withEffectiveEntrySplit } from "./rateio.mjs?v=2.3.2";
+import { businessDate, duePartnerReminders, readReminderDates, reminderFields } from "./partner-reminders.mjs";
 import { aoMudarAssinatura, contaBloqueada, encerrarAssinatura, iniciarAssinatura, montarAvisoAssinatura, renderAcessoSuspenso } from "./assinatura-ui.js?v=2.3.1";
 
 const BASE_MENU = [
@@ -357,6 +358,7 @@ function renderShell() {
           ${versionToggleHTML()}
           <button class="btn primary" id="novoBtn">+ Novo Registro</button>
         </header>
+        <div id="paymentReminders" class="payment-reminders" role="status" aria-live="polite"></div>
         <section id="view" class="view"></section>
         ${footerHTML()}
       </main>
@@ -390,6 +392,37 @@ function renderShell() {
   route();
 }
 
+let reminderRequest = 0;
+async function refreshPaymentReminders() {
+  const container = $("#paymentReminders");
+  if (!container || !state.store || contaBloqueada()) return;
+  const request = ++reminderRequest;
+  try {
+    const ids = db.access.storeIds();
+    const scope = ids.join(",");
+    if (container.dataset.scope !== scope) {
+      container.dataset.scope = scope;
+      container.replaceChildren();
+    }
+    const stores = state.stores.filter((store) => ids.includes(store.id));
+    const partners = await duePartnerReminders(db.supabase, stores, businessDate());
+    if (request !== reminderRequest || !container.isConnected) return;
+    const names = partners.map(({ name }) => esc(name)).join(", ");
+    const content = names ? `<div class="alert"><strong>Lembretes de pagamento para hoje</strong><p>${names}</p></div>` : "";
+    if (container.innerHTML !== content) container.innerHTML = content;
+  } catch (error) {
+    if (request === reminderRequest && container.isConnected) {
+      container.textContent = "Não foi possível carregar os lembretes de pagamento.";
+      console.error(error);
+    }
+  }
+}
+
+window.addEventListener("focus", refreshPaymentReminders);
+window.setInterval(() => {
+  if (!document.hidden) void refreshPaymentReminders();
+}, 60_000);
+
 // ============================================================ ROUTER
 const ROUTES = {
   novo: async () => { await viewAtendimentos(); await renderNovoRegistro({ onSaved: () => { location.hash = "atendimentos"; } }); },
@@ -418,6 +451,7 @@ async function route() {
   $("#pageTitle").textContent = item ? item[2] : id === "novo" ? "Novo atendimento" : "Início";
   $("#novoBtn").style.display = id === "configuracoes" ? "none" : "";
   $("#view").innerHTML = `<div class="loading">Carregando…</div>`;
+  void refreshPaymentReminders();
   try {
     await fn({
       store: state.store,
@@ -574,9 +608,8 @@ async function viewDashboard() {
   $$('[data-agenda-open]').forEach((b) => b.onclick = () => formAgenda(agenda.find((a) => a.id === b.dataset.agendaOpen), agenda));
 }
 
-// Tag do rateio conforme a base do cliente (base antiga = 40/60, demais = 50/50).
 function splitTag(a) {
-  return a.base_antiga ? '<span class="tag yuri">40/60</span>' : '<span class="tag split50">50/50</span>';
+  return usesLegacyServiceSplit(a.base_antiga, a.data) ? '<span class="tag yuri">40/60</span>' : '<span class="tag split50">50/50</span>';
 }
 
 // Com `selected`, a tabela ganha caixas de seleção nos atendimentos pendentes.
@@ -905,7 +938,7 @@ async function viewClientes() {
           <td><strong>${esc(c.nome)}</strong></td>
           ${storeTd(c.store_id)}
           <td>${esc(c.telefone || "—")}</td>
-          <td>${c.base_antiga ? '<span class="tag yuri">Yuri 40/60</span>' : '<span class="tag">50/50</span>'}</td>
+          <td>${c.base_antiga ? '<span class="tag yuri">Base antiga até nov/2026</span>' : '—'}</td>
           <td class="chips-cell">${chips}</td>
           <td class="r"><button class="btn small ghost" data-open="${c.id}">Abrir</button></td>
         </tr>`;
@@ -942,7 +975,7 @@ async function clienteDetalhe(cid) {
   const { card } = openModal(c.nome, `
     <div class="row between" style="margin-bottom:8px">
       <div>
-        <div class="muted small">${esc(c.origem || "PARTICULAR")} · ${c.base_antiga ? "base antiga (Yuri 40/60)" : "50/50"}</div>
+        <div class="muted small">${esc(c.origem || "PARTICULAR")}${c.base_antiga ? " · base antiga até nov/2026" : ""}</div>
         <div style="margin-top:4px">${esc(c.telefone || "sem telefone")}
           ${wa ? `<a class="btn small wa" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div>
       </div>
@@ -975,7 +1008,7 @@ function formCliente(c = null, onDone = route) {
       <label>Telefone<input name="telefone" value="${esc(c?.telefone || "")}" placeholder="11999998888" /></label>
       <label>Origem<input name="origem" value="${esc(c?.origem || "PARTICULAR")}" /></label>
       <label class="check"><input type="checkbox" name="base_antiga" ${c?.base_antiga ? "checked" : ""}/>
-        Cliente da base antiga (tag Yuri → Rennan 40% / Yuri 60%)</label>
+        Cliente da base antiga (para serviços até novembro de 2026)</label>
       <label>Observações<textarea name="observacoes">${esc(c?.observacoes || "")}</textarea></label>
       <div class="row gap end">
         ${c ? '<button type="button" class="btn danger" data-del>Excluir</button>' : ""}
@@ -1048,7 +1081,8 @@ async function viewParceiros() {
         return `<div class="card">
           <div class="card-head"><h3>${esc(p.nome)}</h3>
             <button class="btn small ghost" data-edit="${p.id}">Editar</button></div>
-          <div style="margin-bottom:8px">${storeTag(p.store_id)} ${p.base_antiga ? '<span class="tag yuri">base antiga · 40/60</span>' : '<span class="tag split50">50/50</span>'}</div>
+          <div style="margin-bottom:8px">${storeTag(p.store_id)} ${p.base_antiga ? '<span class="tag yuri">Base antiga até nov/2026</span>' : ""}</div>
+          ${p.payment_reminder_dates?.length ? `<p class="muted small">Lembretes de pagamento: ${p.payment_reminder_dates.map(dateBR).join(", ")}</p>` : ""}
           <div class="list">
             <div class="list-row"><span class="muted">Serviços</span><strong>${s.n}</strong></div>
             <div class="list-row"><span class="muted">Total</span><strong>${money(s.total)}</strong></div>
@@ -1064,30 +1098,47 @@ async function viewParceiros() {
 }
 
 function formParceiro(p = null) {
-  const { close } = openModal(p ? "Editar parceiro" : "Novo parceiro", `
+  const { card: dialog, close } = openModal(p ? "Editar parceiro" : "Novo parceiro", `
     <form id="f" class="form">
       ${lojaField(p)}
       <label class="check"><input type="checkbox" name="show_all_stores" ${p?.show_all_stores !== false ? "checked" : ""}/> Mostrar em todas as lojas</label>
       <label>Nome<input name="nome" required value="${esc(p?.nome || "")}" /></label>
       <label>Telefone<input name="telefone" value="${esc(p?.telefone || "")}" /></label>
       <label class="check"><input type="checkbox" name="base_antiga" ${p?.base_antiga ? "checked" : ""}/>
-        Parceiro da base antiga (tag Yuri → Rennan 40% / Yuri 60%)</label>
+        Parceiro da base antiga (para serviços até novembro de 2026)</label>
       <label>Observações<textarea name="observacoes">${esc(p?.observacoes || "")}</textarea></label>
+      <fieldset class="reminder-fields">
+        <legend>Lembretes de pagamento (até 3)</legend>
+        <p class="muted small">O aviso aparece no NexWash na data cadastrada.</p>
+        <div class="grid-form">
+          ${reminderFields.map((name, index) => `<label>Data ${index + 1}<input type="date" name="${name}" value="${esc(p?.payment_reminder_dates?.[index] || "")}"/></label>`).join("")}
+        </div>
+      </fieldset>
       <div class="row gap end">
         ${p ? '<button type="button" class="btn danger" data-del>Excluir</button>' : ""}
         <button class="btn primary" type="submit">Salvar</button>
       </div>
     </form>`);
-  $("#f").onsubmit = async (e) => {
+  $("#f", dialog).onsubmit = async (e) => {
     e.preventDefault();
-    const d = formData(e.target);
+    const form = e.currentTarget;
+    const button = $("button[type=submit]", form);
+    if (button.disabled) return;
+    const d = formData(form);
     delete d.__loja;
-    d.base_antiga = !!e.target.base_antiga.checked;
-    d.show_all_stores = e.target.show_all_stores.checked;
-    try { await salvarNaLoja(e.target, () => (p ? db.parceiros.update(p.id, d) : db.parceiros.create(d))); toast("Salvo."); close(); route(); }
+    d.base_antiga = form.base_antiga.checked;
+    d.show_all_stores = form.show_all_stores.checked;
+    for (const name of reminderFields) delete d[name];
+    button.disabled = true;
+    try {
+      d.payment_reminder_dates = readReminderDates(new FormData(form));
+      await salvarNaLoja(form, () => (p ? db.parceiros.update(p.id, d) : db.parceiros.create(d)));
+      toast("Salvo."); close(); route();
+    }
     catch (err) { toast(err.message, "err"); }
+    finally { button.disabled = false; }
   };
-  if (p) $("[data-del]").onclick = async () => {
+  if (p) $("[data-del]", dialog).onclick = async () => {
     if (await confirmDialog(`Excluir ${p.nome}?`)) { await db.parceiros.remove(p.id); toast("Excluído."); close(); route(); }
   };
 }
@@ -1458,11 +1509,13 @@ const formaKey = (f) => {
 };
 
 async function viewFinanceiro() {
-  const [list, ats, pctRows] = await Promise.all([
+  const [movements, ats, pctRows] = await Promise.all([
     db.financeiro.list(),
     db.atendimentos.list(),
     db.config.byStores("empresa_pct"),
   ]);
+  const atsMap = Object.fromEntries(ats.map((a) => [a.id, a]));
+  const list = movements.map((entry) => withEffectiveEntrySplit(entry, atsMap[entry.atendimento_id]));
   const storeIds = db.access.storeIds();
   const isMulti = storeIds.length > 1;
   const pctByStore = Object.fromEntries(pctRows.map((row) => {
@@ -1490,7 +1543,6 @@ async function viewFinanceiro() {
   const pendentesAts = ats.filter((a) => a.status_pg === "PENDENTE");
   const totalPendente = pendentesAts.reduce((s, a) => s + Number(a.valor || 0), 0);
 
-  const atsMap = Object.fromEntries(ats.map((a) => [a.id, a]));
   const periodos = periodosFinanceiros(list.map((l) => l.data)); // mais recente primeiro
 
   // Fechamento diário reconstruído dos atendimentos e movimentos do caixa.
@@ -1618,7 +1670,7 @@ async function viewFinanceiro() {
         ${card(`
           <div class="card-head"><h3>💰 Montante a receber (${label})</h3>
             <button class="btn small" id="relFechamento">📄 Relatório de fechamento</button></div>
-          <p class="muted small">A % da empresa sai primeiro. Do restante, clientes da <strong>base antiga</strong> são divididos em Rennan 40% / Yuri 60% e clientes da <strong>base nova</strong> em 50% / 50%. As saídas de cada loja são rateadas pelo mix de entradas daquela loja; o consolidado soma os fechamentos.</p>
+          <p class="muted small">Após a parte da empresa, os serviços realizados desde 01/12/2026 são divididos em 50% para cada sócio. Para serviços anteriores, vale a regra da época. As saídas são rateadas pelo mix de entradas de cada loja.</p>
           ${isMulti ? `<p class="muted small">% da empresa por loja: ${pctInfo}. Filtre uma loja para alterar seu percentual.</p>` : `<div class="row gap" style="align-items:flex-end;margin-bottom:12px">
             <label style="flex:0 0 140px">% da empresa
               <input id="empresaPct" type="number" min="0" max="100" step="1" value="${esc(pctStr || 0)}"/></label>
@@ -1639,7 +1691,7 @@ async function viewFinanceiro() {
 
       ${card(`
         <div class="card-head"><h3>🧮 Montante por serviço (${label})</h3></div>
-        <p class="muted small">Montante bruto de cada serviço por sócio (antes de abater as saídas). A parte da empresa (${esc(pctLabel)}) sai por cima; o restante segue 40/60 (base antiga) ou 50/50 (base nova). As saídas são rateadas em cada loja; neste resumo, Rennan ${(r.rennanPct * 100).toFixed(2)}% e Yuri ${(r.yuriPct * 100).toFixed(2)}%.</p>
+        <p class="muted small">Valor de cada serviço por sócio após a parte da empresa (${esc(pctLabel)}) e antes das saídas.</p>
         <div class="table-wrap"><table>
           <thead><tr><th>Data</th><th>Cliente / serviço</th><th>Regra</th><th class="r">Recebido</th><th class="r">Empresa</th><th class="r">Rennan</th><th class="r">Yuri</th></tr></thead>
           <tbody>${servicos.length ? servicos.map((l) => {

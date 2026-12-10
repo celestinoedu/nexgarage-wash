@@ -2,6 +2,7 @@
 import * as db from "./db.js?v=2.2.10";
 import { $, $$, today, toast, esc } from "./ui.js?v=2.2.0";
 import { downloadPeriod } from "./pdf.js?v=2.2.8";
+import { splitEntrada, usesLegacyServiceSplit, withEffectiveEntrySplit } from "./rateio.mjs?v=2.3.2";
 
 const XLSX_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
 const MOEDA = 'R$ #,##0.00';
@@ -20,19 +21,21 @@ const REPORTS = [
 
 const valor = (n) => Number(n || 0);
 const dataISO = (d) => String(d || "").slice(0, 10);
-const regra = (base) => base ? "Base antiga — Rennan 40% / Yuri 60%" : "Base nova — 50% / 50%";
+const regra = (base) => base ? "Rennan 40% / Yuri 60%" : "50% / 50%";
 
 async function carregarDados() {
   const [atendimentos, clientes, carros, parceiros, funcionarios, servicos, financeiro, presenca, agenda, empresaPct] = await Promise.all([
     db.atendimentos.list(), db.clientes.list(), db.carros.list(), db.parceiros.list(),
     db.funcionarios.list(), db.servicos.list(), db.financeiro.list(), db.presenca.list(),
-    db.agenda.list(), db.config.get("empresa_pct", "0"),
+    db.agenda.list(), db.config.byStores("empresa_pct"),
   ]);
-  return { atendimentos, clientes, carros, parceiros, funcionarios, servicos, financeiro, presenca, agenda, empresaPct: valor(empresaPct) };
+  const pctByStore = Object.fromEntries(empresaPct.map((row) => [row.store_id, Math.max(0, Math.min(1, valor(row.valor) / 100))]));
+  return { atendimentos, clientes, carros, parceiros, funcionarios, servicos, financeiro, presenca, agenda, pctByStore };
 }
 
 function montarRelatorios(d) {
   const atsMap = Object.fromEntries(d.atendimentos.map((a) => [a.id, a]));
+  const entries = d.financeiro.map((entry) => withEffectiveEntrySplit(entry, atsMap[entry.atendimento_id]));
   const carrosCli = {};
   d.carros.forEach((c) => (carrosCli[c.cliente_id] ||= []).push(c));
 
@@ -42,7 +45,7 @@ function montarRelatorios(d) {
     Veículo: a.veiculo || "", Placa: a.placa || "", Serviços: a.servicos || "",
     "Valor bruto": valor(a.valor) + valor(a.desconto), Desconto: valor(a.desconto), "Valor líquido": valor(a.valor),
     Pagamento: a.forma_pgto || "", Status: a.status_pg || "", "Data pagamento": dataISO(a.data_pg),
-    Divisão: regra(a.base_antiga), Observações: a.observacoes || "",
+    Divisão: regra(usesLegacyServiceSplit(a.base_antiga, a.data)), Observações: a.observacoes || "",
   }));
 
   const clientes = d.clientes.flatMap((c) => {
@@ -73,7 +76,7 @@ function montarRelatorios(d) {
   const presenca = d.presenca.map((p) => ({ Data: dataISO(p.data), Colaborador: p.funcionarios?.nome || "",
     Status: p.status || "", Hora: p.hora?.slice(0, 5) || "" }));
 
-  const financeiro = d.financeiro.map((l) => ({ Data: dataISO(l.data), Tipo: l.tipo || "", Descrição: l.descricao || "",
+  const financeiro = entries.map((l) => ({ Data: dataISO(l.data), Tipo: l.tipo || "", Descrição: l.descricao || "",
     Valor: valor(l.valor), "Forma de pagamento": l.forma_pgto || "", Divisão: l.tipo === "ENTRADA" ? regra(l.base_antiga) : "",
     "Vinculado a atendimento": l.atendimento_id ? "Sim" : "Não", Observações: l.observacoes || "" }));
 
@@ -85,12 +88,12 @@ function montarRelatorios(d) {
     Data: data, Carros: x.carros, Faturado: x.faturado, Recebido: x.recebido, Saídas: x.saidas, "Saldo do dia": x.recebido - x.saidas,
   }));
 
-  const pct = d.empresaPct / 100;
-  const divisao = d.financeiro.filter((l) => l.tipo === "ENTRADA" && l.atendimento_id).map((l) => {
-    const a = atsMap[l.atendimento_id] || {}, recebido = valor(l.valor), distribuivel = recebido * (1 - pct);
+  const divisao = entries.filter((l) => l.tipo === "ENTRADA" && l.atendimento_id).map((l) => {
+    const a = atsMap[l.atendimento_id] || {};
+    const { recebido, empresa, rennan, yuri } = splitEntrada(l, d.pctByStore[l.store_id] || 0);
     return { Data: dataISO(l.data), OS: a.os_numero || "", "Cliente / Parceiro": a.tipo === "PARCEIRO" ? a.parceiros?.nome || "" : a.clientes?.nome || "",
       Serviços: a.servicos || l.descricao || "", Regra: regra(l.base_antiga), Recebido: recebido,
-      [`Empresa (${d.empresaPct}%)`]: recebido * pct, Rennan: distribuivel * (l.base_antiga ? .4 : .5), Yuri: distribuivel * (l.base_antiga ? .6 : .5) };
+      Empresa: empresa, Rennan: rennan, Yuri: yuri };
   });
 
   const servicos = d.servicos.map((s) => ({ Serviço: s.nome || "", "Preço base": valor(s.preco_base), Status: s.ativo !== false ? "Ativo" : "Inativo" }));

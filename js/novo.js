@@ -1,6 +1,8 @@
 // Fluxo "Novo Registro" — particular (busca por placa) ou parceiro.
 import * as db from "./db.js?v=2.2.10";
-import { $, $$, money, today, esc, toast, openModal } from "./ui.js?v=2.2.0";
+import { $, $$, money, esc, toast, openModal } from "./ui.js?v=2.2.0";
+import { businessDate } from "./partner-reminders.mjs";
+import { usesLegacyServiceSplit } from "./rateio.mjs?v=2.3.2";
 
 function proximoOS(ats) {
   let max = 0;
@@ -80,7 +82,7 @@ export async function renderNovoRegistro({ onSaved } = {}) {
       <hr/>
       <div class="form grid-form">
         ${lojaCampoHTML()}
-        <label>Data<input id="data" type="date" value="${today()}"/></label>
+        <label>Data<input id="data" type="date" value="${businessDate()}"/></label>
         <label>Forma de pagamento
           <select id="forma"><option>PIX</option><option>DINHEIRO</option><option>CARTAO</option></select></label>
         <label>Status
@@ -137,15 +139,14 @@ export async function renderNovoRegistro({ onSaved } = {}) {
         const p = parc.find((x) => x.id === id);
         st.parceiro_id = id || null;
         st.base_antiga = !!p?.base_antiga;
-        $("#parcInfo", card).innerHTML = p
-          ? `Divisão: ${p.base_antiga ? '<span class="tag yuri">base antiga · 40/60</span>' : '<span class="tag split50">50/50</span>'}`
-          : "";
+        updatePartnerSplit();
       };
       $("#parceiro", card).onchange = async (e) => {
         if (e.target.value === "__novo") {
           const nome = prompt("Nome do novo parceiro:");
           if (nome) {
-            const base = confirm("Esse parceiro é da BASE ANTIGA (Yuri 40/60)?\n\nOK = base antiga · Cancelar = 50/50");
+            const base = usesLegacyServiceSplit(true, $("#data", card).value || businessDate())
+              && confirm("Esse parceiro era da base antiga (40/60 até novembro de 2026)?");
             const p = await db.access.runInStore(lojaSelect?.value || null, () => db.parceiros.create({ nome, base_antiga: base, show_all_stores: $("#sharePartner", card).checked }));
             parc.push(p);
             renderQuem();
@@ -155,6 +156,13 @@ export async function renderNovoRegistro({ onSaved } = {}) {
         } else { atualizaParc(e.target.value); }
       };
     }
+  }
+
+  function updatePartnerSplit() {
+    const info = $("#parcInfo", card);
+    if (!info) return;
+    const historical = usesLegacyServiceSplit(st.base_antiga, $("#data", card).value || businessDate());
+    info.textContent = st.parceiro_id ? `Divisão: ${historical ? "40/60" : "50/50"}` : "";
   }
 
   async function buscarPlaca() {
@@ -364,7 +372,7 @@ export async function renderNovoRegistro({ onSaved } = {}) {
       if (!st.itens.length) return toast("Adicione ao menos um serviço.", "err");
 
       const status = $("#status", card).value;
-      const data = $("#data", card).value || today();
+      const data = $("#data", card).value || businessDate();
       const forma = $("#forma", card).value;
       const obs = $("#obs", card).value.trim();
       const itensServicos = st.itens.map((i) => ({
@@ -414,6 +422,7 @@ export async function renderNovoRegistro({ onSaved } = {}) {
     st.tipo = b.dataset.tipo; renderQuem();
   }));
   $("#salvar", card).onclick = salvar;
+  $("#data", card).onchange = updatePartnerSplit;
   renderQuem();
   renderServicos();
 }
